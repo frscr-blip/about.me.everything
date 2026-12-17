@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>About you: Everything</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:#14130f;color:#ece7da;font-family:"Helvetica Neue",Arial,"Segoe UI",Tahoma,sans-serif}
+h1{margin:0;padding:14px 8px 10px;text-align:center;font-weight:400;font-size:clamp(24px,6vw,48px)}
+#grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px 6px;padding:0 8px 18px;max-width:1000px;margin:auto;direction:ltr}
+.cell{display:flex;flex-direction:column;gap:4px;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;min-width:0}
+.box{aspect-ratio:1;border:3px solid #cfc9bb;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;background:#1d1c17}
+.box .t{font-weight:700;font-size:clamp(8px,2vw,14px);line-height:1.2;color:#fff;text-shadow:0 1px 3px #0008;word-break:break-word;padding:2px}
+.box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.nm{font-weight:700;font-size:clamp(9px,2.1vw,16px);text-align:center;line-height:1.15;word-break:break-word}
+.lab{font-size:clamp(8px,1.9vw,15px);text-align:center;line-height:1.15;min-height:2.3em}
+.bar{display:flex;gap:8px;justify-content:center;padding:4px 14px 28px;flex-wrap:wrap}
+.btn{border:1.5px solid #cfc9bb;background:#1d1c17;color:#ece7da;padding:10px 18px;font:inherit;font-size:14px;cursor:pointer;border-radius:8px}
+.btn.p{background:#ece7da;color:#14130f;border-color:#ece7da}
+#veil{position:fixed;inset:0;background:#0008;display:none;z-index:20}
+#veil.on{display:block}
+#sheet{position:fixed;inset:auto 0 0 0;max-height:85%;background:#1d1c17;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom,0px));display:none;flex-direction:column;gap:10px;z-index:21;max-width:640px;margin:auto;box-shadow:0 -4px 24px #000a}
+#sheet.on{display:flex}
+#sheet h2{margin:0;font-size:16px;direction:ltr;text-align:start}
+.row{display:flex;gap:8px}
+input[type=text]{flex:1;min-width:0;padding:11px 12px;border:1.5px solid #cfc9bb;border-radius:8px;background:#14130f;color:#ece7da;font:inherit;font-size:16px}
+#res{overflow-y:auto;display:flex;flex-direction:column;gap:6px;min-height:60px}
+.it{display:flex;gap:10px;align-items:center;width:100%;text-align:start;border:1px solid #3a382f;background:#26251f;color:#ece7da;padding:8px 10px;border-radius:8px;font:inherit;cursor:pointer}
+.it img,.it i{width:40px;height:56px;object-fit:cover;border-radius:4px;flex:none;background:#14130f}
+.it b{display:block;font-size:15px}
+.it span{font-size:12px;color:#9a958a}
+.msg{color:#9a958a;font-size:13px;padding:6px 2px}
+.foot{display:flex;gap:8px;flex-wrap:wrap}
+.foot .btn{font-size:13px;padding:8px 12px}
+</style>
+</head>
+<body>
+<h1>About you: Everything</h1>
+<main id="grid"></main>
+<div class="bar"><button class="btn p" id="dl">تحميل كصورة</button><button class="btn" id="clr">مسح الكل</button></div>
+<div id="veil"></div>
+<section id="sheet" role="dialog" aria-modal="true">
+<h2 id="sh"></h2>
+<div class="row"><input type="text" id="q" placeholder="ابحث بالاسم (الإنجليزي أدق)..." enterkeyhint="search"><button class="btn p" id="go">بحث</button></div>
+<div id="res"></div>
+<div class="foot"><button class="btn" id="own">استخدم ما كتبته كما هو</button><button class="btn" id="up">صورة من الجهاز</button><button class="btn" id="rm">إفراغ المربع</button><button class="btn" id="cl">إغلاق</button></div>
+<input type="file" id="file" accept="image/*" hidden>
+</section>
+<script>
+const CATS=[
+{n:"أفلام",l:["Favourite Movie","Best Story","Personal Impact","Underrated","Overrated","Best Cinematography"]},
+{n:"مسلسلات",l:["Favourite Series","Best Character","Rewatch Forever","Best Ending","Biggest Letdown","Best Villain"]},
+{n:"أنميات",l:["Favourite Anime","Best OST","Best Character","Best Fight","Underrated","Best Opening"]},
+{n:"ألعاب",l:["Favourite Game","Childhood Game","Best Story","Best Soundtrack","Most Relaxing","Best Graphics"]},
+{n:"أغاني",l:["Best Album","Best Singer","Best Music Genre","Best Song","Worst Album","Bad Day Cure"]}
+];
+const ALL=CATS.flatMap((C,ci)=>C.l.map(l=>({l,ci})));
+const KEY="aboutyou-site-v1";
+const ST=(()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}})();
+let cur=-1,pend=null;
+const $=id=>document.getElementById(id);
+const E=encodeURIComponent;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(ST))}catch(e){}}
+function hue(s){let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))%360;return h}
+async function j(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(r.status);return r.json()}
+const up=u=>(u||"").replace(/\d+x\d+bb/,"400x400bb");
+const itu=async(q,ent,media)=>(await j(`https://itunes.apple.com/search?term=${E(q)}&media=${media}&entity=${ent}&limit=10`)).results||[];
+const yr=x=>(x.releaseDate||"").slice(0,4);
+const al=async(query,v)=>(await j("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query,variables:v})})).data.Page;
+const GEN=["Rap / Hip-Hop","Pop","Rock","R&B","Jazz","Classical","Electronic / EDM","Country","Reggae","Metal","Indie","Lo-fi","K-Pop","Arabic Pop","Khaleeji","Soundtrack / Score","Blues","Folk","Punk","House"];
+const S={
+ movie:async q=>(await itu(q,"movie","movie")).map(x=>({t:x.trackName,s:yr(x)+(x.artistName?" · "+x.artistName:""),i:up(x.artworkUrl100)})),
+ tv:async q=>{const seen=new Set();return (await itu(q,"tvSeason","tvShow")).map(x=>({t:(x.collectionName||"").replace(/,?\s*(Season|Series|Book|Volume)\s*\d+.*$/i,""),s:yr(x),i:up(x.artworkUrl100)})).filter(x=>x.t&&!seen.has(x.t)&&seen.add(x.t))},
+ album:async q=>(await itu(q,"album","music")).map(x=>({t:x.collectionName,s:x.artistName,i:up(x.artworkUrl100)})),
+ song:async q=>(await itu(q,"song","music")).map(x=>({t:x.trackName,s:x.artistName,i:up(x.artworkUrl100)})),
+ anime:async q=>(await al("query($s:String){Page(perPage:10){media(search:$s,type:ANIME){title{romaji english}startDate{year}coverImage{large}}}}",{s:q})).media.map(m=>({t:m.title.english||m.title.romaji,s:String(m.startDate.year||""),i:m.coverImage.large})),
+ char:async q=>(await al("query($s:String){Page(perPage:10){characters(search:$s){name{full}image{large}media(perPage:1){nodes{title{romaji english}}}}}}",{s:q})).characters.map(c=>{const n=(c.media.nodes[0]||{}).title||{};return{t:c.name.full,s:n.english||n.romaji||"",i:c.image.large}}),
+ wiki:async(q,sfx)=>{const d=await j(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${E(q+" "+sfx)}&gsrlimit=10&prop=pageimages&piprop=thumbnail&pithumbsize=400&format=json&origin=*`);return Object.values((d.query||{}).pages||{}).sort((a,b)=>a.index-b.index).map(p=>({t:p.title.replace(/\s*\(.*\)$/,""),s:"",i:(p.thumbnail||{}).source||""}))},
+ genre:async q=>GEN.filter(g=>g.toLowerCase().includes(q.toLowerCase())).map(g=>({t:g,s:"",i:""}))
+};
+function src(a){const k=a.ci,l=a.l;
+ if(k===0)return S.movie;
+ if(k===1)return /Character|Villain/.test(l)?q=>S.wiki(q,"fictional character TV"):S.tv;
+ if(k===2)return /Character/.test(l)?S.char:/OST/.test(l)?S.album:/Opening/.test(l)?S.song:S.anime;
+ if(k===3)return /Soundtrack/.test(l)?S.album:q=>S.wiki(q,"video game");
+ return /Album/.test(l)?S.album:/Singer/.test(l)?q=>S.wiki(q,"singer musician"):/Genre/.test(l)?S.genre:S.song}
+function render(){
+ $("grid").replaceChildren(...ALL.map((a,i)=>{
+  const c=document.createElement("button");c.className="cell";c.onclick=()=>openBox(i);
+  const bx=document.createElement("div");bx.className="box";const v=ST[i];
+  if(v){bx.style.background=`linear-gradient(160deg,hsl(${hue(v.t)} 55% 38%),hsl(${(hue(v.t)+40)%360} 50% 22%))`;
+   if(v.img){const im=document.createElement("img");im.src=v.img;im.alt=v.t;bx.append(im)}
+   else{const t=document.createElement("div");t.className="t";t.textContent=v.t;bx.append(t)}}
+  const lb=document.createElement("div");lb.className="lab";lb.textContent=a.l;
+  if(v&&v.img){const nm=document.createElement("div");nm.className="nm";nm.textContent=v.t;c.append(bx,nm,lb)}else c.append(bx,lb);return c}));
+}
+function msg(t){const m=document.createElement("div");m.className="msg";m.textContent=t;$("res").replaceChildren(m)}
+function openBox(i){cur=i;pend=null;$("sh").textContent=ALL[i].l+" · "+CATS[ALL[i].ci].n;$("q").value="";$("res").replaceChildren();
+ $("veil").classList.add("on");$("sheet").classList.add("on");$("q").focus();if(/Genre/.test(ALL[i].l))doSearch()}
+function closeBox(){pend=null;$("veil").classList.remove("on");$("sheet").classList.remove("on");cur=-1}
+async function toData(u){if(!u)return"";try{const b=await (await fetch(u)).blob();return await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})}catch(e){return u}}
+async function pick(t,s,imgUrl,keep){const o=ST[cur],i=cur;const img=imgUrl?await toData(imgUrl):(pend||(keep&&o&&o.img)||"");ST[i]={t,s:s||"",img};save();closeBox();render()}
+async function doSearch(){
+ const q=$("q").value.trim(),a=ALL[cur];if(!q&&!/Genre/.test(a.l))return;
+ msg("جاري البحث...");
+ try{
+  const r=(await src(a)(q)).filter(x=>x&&x.t).slice(0,10);
+  if(!r.length){msg("ما لقيت نتائج. جرّب الاسم بالإنجليزي.");return}
+  $("res").replaceChildren(...r.map(x=>{const b=document.createElement("button");b.className="it";
+   const th=x.i?Object.assign(document.createElement("img"),{src:x.i,alt:""}):document.createElement("i");
+   const d=document.createElement("div"),t=document.createElement("b"),s=document.createElement("span");t.textContent=x.t;s.textContent=x.s||"";d.append(t,s);b.append(th,d);
+   b.onclick=()=>pick(x.t,x.s,x.i,false);return b}));
+ }catch(e){msg("تعذّر البحث. تأكد من الاتصال وجرّب مرة ثانية، أو اكتب الاسم يدوياً.")}
+}
+$("go").onclick=doSearch;$("q").onkeydown=e=>{if(e.key==="Enter")doSearch()};
+$("own").onclick=()=>{const q=$("q").value.trim();if(q)pick(q,"","",true)};
+$("rm").onclick=()=>{delete ST[cur];save();closeBox();render()};
+$("cl").onclick=closeBox;$("veil").onclick=closeBox;
+$("up").onclick=()=>$("file").click();
+$("file").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const r=new FileReader();
+ r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,400/Math.max(im.width,im.height)),cv=document.createElement("canvas");cv.width=im.width*k;cv.height=im.height*k;cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
+  pend=cv.toDataURL("image/jpeg",.8);const q=$("q").value.trim(),o=ST[cur];
+  if(q||(o&&o.t)){pick(q||o.t,q?"":o.s,"",false)}else msg("اكتب اسم العمل في الخانة ثم اضغط «استخدم ما كتبته كما هو»، أو ابحث عنه واختره.")};im.src=r.result};r.readAsDataURL(f)};
+$("clr").onclick=()=>{if($("clr").dataset.s){for(const k in ST)delete ST[k];save();render();rs()}else{$("clr").dataset.s=1;$("clr").textContent="اضغط مرة ثانية للتأكيد";setTimeout(rs,3000)}};
+function rs(){delete $("clr").dataset.s;$("clr").textContent="مسح الكل"}
+$("dl").onclick=async()=>{
+ const S2=220,G=22,M=30,LH=80,T=110,cols=6,rows=5,cv=document.createElement("canvas");
+ cv.width=M*2+cols*S2+(cols-1)*G;cv.height=T+rows*(S2+LH)+M;const x=cv.getContext("2d");
+ x.fillStyle="#14130f";x.fillRect(0,0,cv.width,cv.height);x.direction="ltr";x.textAlign="center";x.fillStyle="#ece7da";x.font="64px Arial, sans-serif";x.fillText("About you: Everything",cv.width/2,76);
+ const imgs=await Promise.all(ALL.map((_,i)=>new Promise(r=>{const v=ST[i];if(v&&v.img){const im=new Image();im.crossOrigin="anonymous";im.onload=()=>r(im);im.onerror=()=>r(null);im.src=v.img}else r(null)})));
+ ALL.forEach((a,i)=>{const c=i%cols,r=Math.floor(i/cols),px=M+c*(S2+G),py=T+r*(S2+LH),v=ST[i];
+  if(v){const g=x.createLinearGradient(px,py,px+S2,py+S2);g.addColorStop(0,`hsl(${hue(v.t)} 55% 38%)`);g.addColorStop(1,`hsl(${(hue(v.t)+40)%360} 50% 22%)`);x.fillStyle=g;x.fillRect(px,py,S2,S2);
+   if(imgs[i]){const im=imgs[i],k=Math.max(S2/im.width,S2/im.height),w=im.width*k,h=im.height*k;x.save();x.beginPath();x.rect(px,py,S2,S2);x.clip();x.drawImage(im,px+(S2-w)/2,py+(S2-h)/2,w,h);x.restore()}
+   else{x.fillStyle="#fff";x.font="bold 22px Arial, sans-serif";x.fillText(v.t,px+S2/2,py+S2/2+8,S2-16)}}
+  x.strokeStyle="#cfc9bb";x.lineWidth=6;x.strokeRect(px,py,S2,S2);
+  x.fillStyle="#ece7da";
+  if(v&&v.img){x.font="bold 24px Arial, sans-serif";x.fillText(v.t,px+S2/2,py+S2+30,S2+G-6);x.font="18px Arial, sans-serif";x.fillStyle="#9a958a";x.fillText(a.l,px+S2/2,py+S2+58,S2+G-6);return}
+  x.font="26px Arial, sans-serif";if(x.measureText(a.l).width>S2+G-6){const k=a.l.lastIndexOf(" ");x.fillText(a.l.slice(0,k),px+S2/2,py+S2+34);x.fillText(a.l.slice(k+1),px+S2/2,py+S2+66)}else x.fillText(a.l,px+S2/2,py+S2+34)});
+ cv.toBlob(b=>{if(!b){alert("تعذّر حفظ الصورة بسبب حماية بعض الصور. خذ لقطة شاشة للصفحة بدلاً من ذلك.");return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="about-you-everything.png";document.body.append(a);a.click();a.remove()},"image/png");
+};
+render();
+</script>
+</body>
+</html>
